@@ -1,3 +1,27 @@
+// ─── Small helpers ───────────────────────────────────────────────────────────
+
+// Attach a listener only if the element exists on this page.
+function on(el, type, handler) {
+  if (el) el.addEventListener(type, handler);
+}
+
+// Adobe Opt-In may not be loaded on every page.
+function getOptIn() {
+  return (window.adobe && window.adobe.optIn) || null;
+}
+
+function parsePrice(text) {
+  var n = parseFloat(String(text == null ? "" : text).replace(/[^0-9.]/g, ""));
+  return isNaN(n) ? 0 : n;
+}
+
+function escapeHTML(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 // ─── Cookie Utilities ────────────────────────────────────────────────────────
 
@@ -12,20 +36,20 @@ function removeAllCookies() {
   });
 }
 
-// ─── Consent UI Elements ─────────────────────────────────────────────────────
+// ─── Consent UI Elements (only present on index.html) ────────────────────────
 
-var midEl        = document.querySelector(".mid");
-var uuidEl       = document.querySelector(".uuid");
-var btnGive      = document.querySelector(".btnGive");
-var btnDeny      = document.querySelector(".btnDeny");
-var btnGetMid    = document.querySelector(".btnGetMid");
-var btnGetUuid   = document.querySelector(".btnGetUuid");
-var loading      = document.querySelector(".loading");
+var midEl         = document.querySelector(".mid");
+var uuidEl        = document.querySelector(".uuid");
+var btnGive       = document.querySelector(".btnGive");
+var btnDeny       = document.querySelector(".btnDeny");
+var btnGetMid     = document.querySelector(".btnGetMid");
+var btnGetUuid    = document.querySelector(".btnGetUuid");
+var loading       = document.querySelector(".loading");
 var btnDeleteCookies = document.querySelector(".btnDeleteCookies");
-var btnGlobalUI  = document.querySelector(".btnGlobalUI");
-var btnWizardUI  = document.querySelector(".btnWizardUI");
+var btnGlobalUI   = document.querySelector(".btnGlobalUI");
+var btnWizardUI   = document.querySelector(".btnWizardUI");
 var btnMultipleUI = document.querySelector(".btnMultipleUI");
-var btnIabUI     = document.querySelector(".btnIabUI");
+var btnIabUI      = document.querySelector(".btnIabUI");
 var allConsentUIs = document.querySelectorAll(".consent-ui > div");
 
 function hideAllConsentUIs() {
@@ -35,7 +59,7 @@ function hideAllConsentUIs() {
 }
 
 function show(el) {
-  el.style.display = "block";
+  if (el) el.style.display = "block";
 }
 
 function showConsentUI(el) {
@@ -43,58 +67,45 @@ function showConsentUI(el) {
   show(el);
 }
 
-btnGlobalUI.addEventListener("click", function () {
-  showConsentUI(document.querySelector(".global"));
-});
-
-btnWizardUI.addEventListener("click", function () {
-  showConsentUI(document.querySelector(".wizard"));
-});
-
-btnMultipleUI.addEventListener("click", function () {
-  showConsentUI(document.querySelector(".multiple"));
-});
-
-if (btnIabUI) {
-  btnIabUI.addEventListener("click", function () {
-    showConsentUI(document.querySelector(".iab-standard"));
-  });
-}
+on(btnGlobalUI,   "click", function () { showConsentUI(document.querySelector(".global")); });
+on(btnWizardUI,   "click", function () { showConsentUI(document.querySelector(".wizard")); });
+on(btnMultipleUI, "click", function () { showConsentUI(document.querySelector(".multiple")); });
+on(btnIabUI,      "click", function () { showConsentUI(document.querySelector(".iab-standard")); });
 
 // ─── Consent Actions ─────────────────────────────────────────────────────────
 
 function makeConsentAction(action) {
   return function () {
-    adobe.optIn[action === "approve" ? "approveAll" : "denyAll"]();
+    var optIn = getOptIn();
+    if (!optIn) return;
+    optIn[action === "approve" ? "approveAll" : "denyAll"]();
   };
 }
 
-btnGive.addEventListener("click", makeConsentAction("approve"));
-btnDeny.addEventListener("click", makeConsentAction("deny"));
+on(btnGive, "click", makeConsentAction("approve"));
+on(btnDeny, "click", makeConsentAction("deny"));
 
-if (btnGetMid) {
-  btnGetMid.addEventListener("click", function () {
-    if (!adobe.optIn.isApproved("ecid")) {
-      midEl.innerHTML = "MID cannot be retrieved. Visitor is waiting for Opt In";
-      return;
-    }
-    visitor.getMarketingCloudVisitorID(function (mid) {
-      midEl.innerHTML = mid;
-    }, true);
-  });
-}
+on(btnGetMid, "click", function () {
+  var optIn = getOptIn();
+  if (!optIn || !optIn.isApproved("ecid")) {
+    if (midEl) midEl.innerHTML = "MID cannot be retrieved. Visitor is waiting for Opt In";
+    return;
+  }
+  visitor.getMarketingCloudVisitorID(function (mid) {
+    if (midEl) midEl.innerHTML = mid;
+  }, true);
+});
 
-if (btnGetUuid) {
-  btnGetUuid.addEventListener("click", function () {
-    if (!adobe.optIn.isApproved("aam")) {
-      uuidEl.innerHTML = "UUID cannot be retrieved. DIL is waiting for Opt In";
-      return;
-    }
-    dil.api.afterResult(function (json) {
-      uuidEl.innerHTML = json.uuid;
-    }).submit();
-  });
-}
+on(btnGetUuid, "click", function () {
+  var optIn = getOptIn();
+  if (!optIn || !optIn.isApproved("aam")) {
+    if (uuidEl) uuidEl.innerHTML = "UUID cannot be retrieved. DIL is waiting for Opt In";
+    return;
+  }
+  dil.api.afterResult(function (json) {
+    if (uuidEl) uuidEl.innerHTML = json.uuid;
+  }).submit();
+});
 
 // ─── Wizard UI ───────────────────────────────────────────────────────────────
 
@@ -116,70 +127,51 @@ var screen4   = document.querySelector(".screen4");
 var screen99  = document.querySelector(".screen99");
 var shouldWaitForComplete = true;
 
-function makeWizard(action) {
-  return function wizard(category, screenToHide, screenToShow) {
-    screenToHide.style.display = "none";
-    screenToShow.style.display = "block";
-    adobe.optIn[action](category, shouldWaitForComplete);
-  };
+function wizardStep(action, categoryKey, screenToHide, screenToShow) {
+  if (screenToHide) screenToHide.style.display = "none";
+  if (screenToShow) screenToShow.style.display = "block";
+  var optIn = getOptIn();
+  if (optIn && optIn.Categories) {
+    optIn[action](optIn.Categories[categoryKey], shouldWaitForComplete);
+  }
 }
 
-var approvalWizard = makeWizard("approve");
-var denialWizard   = makeWizard("deny");
+on(btnAgreeOne,   "click", function () { wizardStep("approve", "ANALYTICS", screen1, screen2); });
+on(btnDenyOne,    "click", function () { wizardStep("deny",    "ANALYTICS", screen1, screen2); });
+on(btnAgreeTwo,   "click", function () { wizardStep("approve", "TARGET",    screen2, screen3); });
+on(btnDenyTwo,    "click", function () { wizardStep("deny",    "TARGET",    screen2, screen3); });
+on(btnAgreeThree, "click", function () { wizardStep("approve", "ECID",      screen3, screen4); });
+on(btnDenyThree,  "click", function () { wizardStep("deny",    "ECID",      screen3, screen4); });
+on(btnAgreeFour,  "click", function () { wizardStep("approve", "AAM",       screen4, screen99); });
+on(btnDenyFour,   "click", function () { wizardStep("deny",    "AAM",       screen4, screen99); });
 
-btnAgreeOne.addEventListener("click", function () {
-  approvalWizard(adobe.optIn.Categories.ANALYTICS, screen1, screen2);
-});
-btnDenyOne.addEventListener("click", function () {
-  denialWizard(adobe.optIn.Categories.ANALYTICS, screen1, screen2);
-});
-
-btnAgreeTwo.addEventListener("click", function () {
-  approvalWizard(adobe.optIn.Categories.TARGET, screen2, screen3);
-});
-btnDenyTwo.addEventListener("click", function () {
-  denialWizard(adobe.optIn.Categories.TARGET, screen2, screen3);
-});
-
-btnAgreeThree.addEventListener("click", function () {
-  approvalWizard(adobe.optIn.Categories.ECID, screen3, screen4);
-});
-btnDenyThree.addEventListener("click", function () {
-  denialWizard(adobe.optIn.Categories.ECID, screen3, screen4);
-});
-
-btnAgreeFour.addEventListener("click", function () {
-  approvalWizard(adobe.optIn.Categories.AAM, screen4, screen99);
-});
-btnDenyFour.addEventListener("click", function () {
-  denialWizard(adobe.optIn.Categories.AAM, screen4, screen99);
-});
-
-btnWizard.addEventListener("click", function () {
-  adobe.optIn.complete();
+on(btnWizard, "click", function () {
+  var optIn = getOptIn();
+  if (optIn) optIn.complete();
 });
 
 // ─── Multiple Permissions UI ──────────────────────────────────────────────────
 
 var btnSubmitPermissions = document.querySelector(".btnSubmitPermissions");
 
-btnSubmitPermissions.addEventListener("click", function (ev) {
+on(btnSubmitPermissions, "click", function (ev) {
   ev.preventDefault();
-  loading.style.visibility = "visible";
+  if (loading) loading.style.visibility = "visible";
 
   setTimeout(function () {
-    var allCheckboxes = Array.from(document.querySelectorAll("input[type=checkbox]"));
-
-    allCheckboxes.forEach(function (el) {
-      if (el.checked) {
-        adobe.optIn.approve(el.name, shouldWaitForComplete);
-      } else {
-        adobe.optIn.deny(el.name, shouldWaitForComplete);
-      }
-    });
-
-    adobe.optIn.complete();
-    loading.style.visibility = "hidden";
+    var optIn = getOptIn();
+    if (optIn) {
+      var allCheckboxes = Array.from(document.querySelectorAll("input[type=checkbox]"));
+      allCheckboxes.forEach(function (el) {
+        if (el.checked) {
+          optIn.approve(el.name, shouldWaitForComplete);
+        } else {
+          optIn.deny(el.name, shouldWaitForComplete);
+        }
+      });
+      optIn.complete();
+    }
+    if (loading) loading.style.visibility = "hidden";
   }, 1000);
 });
 
@@ -193,93 +185,69 @@ var validEmails = [];
 
 var loginBtn  = document.querySelector("#id01 .modalLogin");
 var logoutBtn = document.querySelector("#navbarResponsive .logout");
-var loginNav  = document.querySelector("#navbarResponsive .login");
-var logoutNav = document.querySelector("#navbarResponsive .logout");
 
-if (loginBtn) {
-  loginBtn.addEventListener("click", function () {
-    console.log("login button is clicked");
-    emailValidation = ValidateEmail(document.getElementById("email").value);
+on(loginBtn, "click", function () {
+  emailValidation = ValidateEmail(document.getElementById("email").value);
 
-    if (emailValidation) {
-      console.log("Email validation is successful");
-      window.location.href = "/WonderLand/index.html";
-      cookiecall();
-      loginStatus = "Logged In";
-      userType    = "Member";
-      localStorage.setItem("loginStatus", loginStatus);
-      localStorage.setItem("userType", userType);
-    }
-  });
-}
+  if (emailValidation) {
+    // Store state first, then navigate
+    cookiecall();
+    loginStatus = "Logged In";
+    userType    = "Member";
+    localStorage.setItem("loginStatus", loginStatus);
+    localStorage.setItem("userType", userType);
+    window.location.href = "/WonderLand/index.html";
+  }
+});
 
 function ValidateEmail(inputText) {
-  console.log("Email address is " + inputText);
   validEmails = [
     "ambika.tewari@accenture.com",
-    
-  "demoofficialpoc@gmail.com"
+    "demoofficialpoc@gmail.com"
   ];
-
-  if (validEmails.indexOf(inputText) !== -1) {
-        console.log("You have entered an valid email address!");
-
-    return true;
-  } else {
-    console.log("You have entered an invalid email address!");
-    return false;
-  }
+  return validEmails.indexOf(inputText) !== -1;
 }
 
 // ─── Window Load ─────────────────────────────────────────────────────────────
 
-window.onload = function () {
-  console.log("window is not completely loaded");
-
+window.addEventListener("load", function () {
   var loginEl  = document.querySelector("#navbarResponsive .login");
   var logoutEl = document.querySelector("#navbarResponsive .logout");
 
   if (localStorage.getItem("userCRMId") !== null) {
     if (loginEl)  loginEl.style.display  = "none";
-    console.log("login btn is hidden now");
     if (logoutEl) logoutEl.style.display = "block";
-  }
-
-  if (localStorage.getItem("userCRMId") === null) {
+  } else {
     loginStatus = "Not Logged In";
     userType    = "Anonymous";
     localStorage.setItem("loginStatus", loginStatus);
     localStorage.setItem("userType", userType);
     if (loginEl)  loginEl.style.display  = "block";
-    console.log("first page load");
     if (logoutEl) logoutEl.style.display = "none";
   }
-};
 
-if (logoutBtn) {
-  logoutBtn.addEventListener("click", function () {
-    console.log("User is loggedOut");
-    document.cookie = "crmId=null";
+  // The page's inline script restores the saved cart on DOM ready. Once that is
+  // done, recompute the count and total from the actual cart contents.
+  if (cartWrapper) quickUpdateCart(false);
+});
 
-    loginStatus = "Not Logged In";
-    userType    = "Anonymous";
-    console.log("User is logged out");
+on(logoutBtn, "click", function () {
+  document.cookie = "crmId=null";
 
-    var loginEl  = document.querySelector("#navbarResponsive .login");
-    var logoutEl = document.querySelector("#navbarResponsive .logout");
+  loginStatus = "Not Logged In";
+  userType    = "Anonymous";
 
-    if (loginEl)  loginEl.style.display  = "block";
-    console.log("log out btn is hidden now");
-    if (logoutEl) logoutEl.style.display = "none";
+  var loginEl  = document.querySelector("#navbarResponsive .login");
+  var logoutEl = document.querySelector("#navbarResponsive .logout");
+  if (loginEl)  loginEl.style.display  = "block";
+  if (logoutEl) logoutEl.style.display = "none";
 
-    localStorage.setItem("loginStatus", loginStatus);
-    localStorage.setItem("userType", userType);
-    localStorage.removeItem("userCRMId");
+  localStorage.setItem("loginStatus", loginStatus);
+  localStorage.setItem("userType", userType);
+  localStorage.removeItem("userCRMId");
 
-    console.log("page is refreshing");
-    location.reload();
-  });
-}
+  location.reload();
+});
 
 // ─── Cookie Call ─────────────────────────────────────────────────────────────
 
@@ -315,24 +283,23 @@ function cookiecall() {
     );
   }
 
-  var cookieValue = getCook("crmId");
-  localStorage.setItem("userCRMId", cookieValue);
+  localStorage.setItem("userCRMId", getCook("crmId"));
 }
 
 // ─── Cart ─────────────────────────────────────────────────────────────────────
 
 var cartWrapper = document.querySelector(".cd-cart-container");
 var productId   = 0;
+var cartBody, cartList, cartTotal, cartTrigger, cartCount, addToCartBtns, undo, undoTimeoutId;
 
 if (cartWrapper) {
-  var cartBody      = cartWrapper.querySelector(".body");
-  var cartList      = cartBody.querySelector("ul");
-  var cartTotal     = cartWrapper.querySelector(".checkout span");
-  var cartTrigger   = cartWrapper.querySelector(".cd-cart-trigger");
-  var cartCount     = cartTrigger.querySelector(".count");
-  var addToCartBtns = document.querySelectorAll(".cd-add-to-cart");
-  var undo          = cartWrapper.querySelector(".undo");
-  var undoTimeoutId;
+  cartBody      = cartWrapper.querySelector(".body");
+  cartList      = cartBody.querySelector("ul");
+  cartTotal     = cartWrapper.querySelector(".checkout span");
+  cartTrigger   = cartWrapper.querySelector(".cd-cart-trigger");
+  cartCount     = cartTrigger.querySelector(".count");
+  addToCartBtns = document.querySelectorAll(".cd-add-to-cart");
+  undo          = cartWrapper.querySelector(".undo"); // may be null (undo UI is optional)
 
   // Add product to cart
   addToCartBtns.forEach(function (btn) {
@@ -364,37 +331,37 @@ if (cartWrapper) {
   // Update item quantity
   cartList.addEventListener("change", function (event) {
     if (event.target.tagName === "SELECT") {
-      quickUpdateCart();
+      quickUpdateCart(false);
+      maintainLocalStorage();
     }
   });
 
-  // Undo item removal
-  var undoLink = undo.querySelector("a");
-  if (undoLink) {
-    undoLink.addEventListener("click", function (event) {
-      clearInterval(undoTimeoutId);
-      event.preventDefault();
+  // Undo item removal (only if the undo UI exists)
+  var undoLink = undo ? undo.querySelector("a") : null;
+  on(undoLink, "click", function (event) {
+    clearInterval(undoTimeoutId);
+    event.preventDefault();
 
-      var deletedItem = cartList.querySelector(".deleted");
-      if (deletedItem) {
-        deletedItem.classList.add("undo-deleted");
+    var deletedItem = cartList.querySelector(".deleted");
+    if (deletedItem) {
+      deletedItem.classList.add("undo-deleted");
 
-        function onAnimEnd() {
-          deletedItem.removeEventListener("webkitAnimationEnd", onAnimEnd);
-          deletedItem.removeEventListener("animationend", onAnimEnd);
-          deletedItem.classList.remove("deleted", "undo-deleted");
-          deletedItem.removeAttribute("style");
-          quickUpdateCart();
-        }
+      var onAnimEnd = function () {
+        deletedItem.removeEventListener("webkitAnimationEnd", onAnimEnd);
+        deletedItem.removeEventListener("animationend", onAnimEnd);
+        deletedItem.classList.remove("deleted", "undo-deleted");
+        deletedItem.removeAttribute("style");
+        quickUpdateCart(false);
+        maintainLocalStorage();
+      };
 
-        deletedItem.addEventListener("webkitAnimationEnd", onAnimEnd);
-        deletedItem.addEventListener("animationend", onAnimEnd);
-      }
+      deletedItem.addEventListener("webkitAnimationEnd", onAnimEnd);
+      deletedItem.addEventListener("animationend", onAnimEnd);
+    }
 
-      undo.classList.remove("visible");
-      maintainLocalStorage();
-    });
-  }
+    undo.classList.remove("visible");
+    maintainLocalStorage();
+  });
 }
 
 function toggleCart(bool) {
@@ -405,7 +372,7 @@ function toggleCart(bool) {
   if (cartIsOpen) {
     cartWrapper.classList.remove("cart-open");
     clearInterval(undoTimeoutId);
-    undo.classList.remove("visible");
+    if (undo) undo.classList.remove("visible");
 
     var deletedInCart = cartList.querySelector(".deleted");
     if (deletedInCart) deletedInCart.remove();
@@ -422,98 +389,144 @@ function toggleCart(bool) {
   }
 }
 
-function addToCart(trigger) {
-  var cartIsEmpty = cartWrapper.classList.contains("empty");
-  addProduct();
-  updateCartCount(cartIsEmpty);
-  quickUpdateCart();
-  cartWrapper.classList.remove("empty");
-  maintainLocalStorage();
-}
-
-function addProduct() {
-  console.log("hello1");
-
-  var queryString = {};
+// Read the product details from the current page (or from the query string).
+function getProductFromPage() {
+  var params = {};
   var search = window.location.search;
 
   if (search.split("?").length > 1) {
-    var params = search.split("?")[1].split("&");
-    params.forEach(function (param) {
-      var key   = param.split("=")[0];
-      var value = decodeURIComponent(param.split("=")[1]);
-      queryString[key] = value;
+    search.split("?")[1].split("&").forEach(function (param) {
+      var parts = param.split("=");
+      params[parts[0]] = decodeURIComponent(parts[1] || "");
     });
-  } else {
-    var titleEl    = document.getElementById("title");
-    var imgEl      = document.getElementById("imgContainer");
-    var priceEl    = document.getElementById("price");
+  }
 
-    var title    = titleEl ? titleEl.textContent : "";
-    var img      = imgEl  ? imgEl.getAttribute("src") : "";
-    var priceTag = priceEl ? priceEl.textContent : "";
-    var price    = priceTag.split(":");
-    var imgName  = img.split("/");
+  var titleEl = document.getElementById("title");
+  var imgEl   = document.getElementById("imgContainer");
+  var priceEl = document.getElementById("price");
 
-    queryString["title"]   = title;
-    queryString["imgName"] = imgName[1];
-    queryString["price"]   = (price[1] || "").trim();
+  var title = params.title || (titleEl ? titleEl.textContent.trim() : "");
+
+  var imgSrc = "";
+  if (params.imgName) {
+    imgSrc = "img/" + params.imgName;
+  } else if (imgEl) {
+    imgSrc = imgEl.getAttribute("src") || "";
+  }
+
+  // Price text looks like " Price : $250 "; take the money part.
+  var rawPrice = params.price || (priceEl ? priceEl.textContent : "");
+  var match = String(rawPrice).match(/\$?\s*[\d,]+(?:\.\d+)?/);
+  var priceNum = match ? parsePrice(match[0]) : 0;
+
+  return { title: title, imgSrc: imgSrc, price: priceNum };
+}
+
+function formatPrice(n) {
+  return "$" + (Math.round(n * 100) % 100 === 0 ? String(Math.round(n)) : n.toFixed(2));
+}
+
+function trackCart(eventName, product, quantity) {
+  if (typeof window.adlTrack !== "function") return;
+  try {
+    window.adlTrack(eventName, {
+      product: { name: product.title, price: product.price, quantity: quantity }
+    });
+  } catch (e) { /* tracking must never break the cart */ }
+}
+
+function addToCart(trigger) {
+  var product = getProductFromPage();
+  if (!product.title) return;
+
+  cartWrapper.classList.remove("empty");
+  addProduct(product);
+  quickUpdateCart(true);
+  maintainLocalStorage();
+  trackCart("addToCart", product, 1);
+}
+
+function addProduct(product) {
+  // If the same product is already in the cart, bump its quantity instead.
+  var existing = null;
+  cartList.querySelectorAll("li.product:not(.deleted)").forEach(function (li) {
+    var a = li.querySelector(".product-details h3 a");
+    var p = li.querySelector(".price");
+    if (!existing && a && p &&
+        a.textContent.trim() === product.title &&
+        parsePrice(p.textContent) === product.price) {
+      existing = li;
+    }
+  });
+
+  if (existing) {
+    var sel = existing.querySelector("select");
+    if (sel && Number(sel.value) < 9) sel.value = String(Number(sel.value) + 1);
+    return;
   }
 
   productId += 1;
+  var uid = "cd-product-" + Date.now() + "-" + productId;
+
+  var options = "";
+  for (var n = 1; n <= 9; n++) {
+    options += '<option value="' + n + '">' + n + "</option>";
+  }
 
   var li = document.createElement("li");
   li.className = "product";
   li.innerHTML =
     '<div class="product-image">' +
       '<a href="#0" style="font-size:62.5%">' +
-        '<img src="img/' + queryString["imgName"] + '" alt="placeholder">' +
+        '<img src="' + escapeHTML(product.imgSrc) + '" alt="' + escapeHTML(product.title) + '">' +
       "</a>" +
     "</div>" +
     '<div class="product-details">' +
       "<h3>" +
-        '<a href="#0" style="font-size:62.5%">' + queryString["title"] + "</a>" +
+        '<a href="#0" style="font-size:62.5%">' + escapeHTML(product.title) + "</a>" +
       "</h3>" +
-      '<span class="price">' + queryString["price"] + "</span>" +
+      '<span class="price">' + formatPrice(product.price) + "</span>" +
       '<div class="actions">' +
         '<a href="#0" class="delete-item" style="font-size:62.5%">Remove</a>' +
         '<div class="quantity" style="font-size:62.5%">' +
-          '<label for="cd-product-' + productId + '">Qty</label>' +
+          '<label for="' + uid + '">Qty</label>' +
           '<span class="select">' +
-            '<select style="font-size:75%" id="cd-product-' + productId + '" name="quantity">' +
-              [1,2,3,4,5,6,7,8,9].map(function(n){
-                return '<option value="' + n + '">' + n + "</option>";
-              }).join("") +
-            "</select>" +
+            '<select style="font-size:75%" id="' + uid + '" name="quantity">' + options + "</select>" +
           "</span>" +
         "</div>" +
       "</div>" +
     "</div>";
 
-  console.log("product Added:", li);
   cartList.insertBefore(li, cartList.firstChild);
 }
 
 function removeProduct(product) {
+  if (!product) return;
+
+  var name = (product.querySelector(".product-details h3 a") || {}).textContent || "";
+  var qty  = Number((product.querySelector(".quantity select") || {}).value) || 1;
+  var price = parsePrice((product.querySelector(".price") || {}).textContent);
+
   clearInterval(undoTimeoutId);
+
+  if (!undo) {
+    // No undo UI on this page: remove straight away.
+    product.remove();
+    quickUpdateCart(false);
+    maintainLocalStorage();
+    trackCart("removeFromCart", { title: name.trim(), price: price }, qty);
+    return;
+  }
 
   var prevDeleted = cartList.querySelector(".deleted");
   if (prevDeleted) prevDeleted.remove();
 
-  var cartListOffset   = cartList.getBoundingClientRect().top;
-  var productOffset    = product.getBoundingClientRect().top;
-  var topPosition      = productOffset - cartListOffset + cartBody.scrollTop;
-  var productQuantity  = Number(product.querySelector(".quantity select").value);
-  var productTotPrice  = Number(product.querySelector(".price").textContent.replace("$", "")) * productQuantity;
-
-  product.style.top = topPosition + "px";
+  var cartListOffset = cartList.getBoundingClientRect().top;
+  var productOffset  = product.getBoundingClientRect().top;
+  product.style.top  = (productOffset - cartListOffset + cartBody.scrollTop) + "px";
   product.classList.add("deleted");
 
-  console.log("Product Total Price:", productTotPrice);
-  console.log("Product Quantity:", productQuantity);
-
-  updateCartTotal(productTotPrice, false);
-  updateCartCount(true, -productQuantity);
+  quickUpdateCart(false);
   undo.classList.add("visible");
 
   undoTimeoutId = setTimeout(function () {
@@ -523,95 +536,97 @@ function removeProduct(product) {
   }, 8000);
 
   maintainLocalStorage();
-  console.log("local Storage from remove function is called");
+  trackCart("removeFromCart", { title: name.trim(), price: price }, qty);
 }
 
-function quickUpdateCart() {
+// Recalculate cart total and item count from what is actually in the cart.
+function quickUpdateCart(animate) {
   var quantity = 0;
   var price    = 0;
 
-  var items = cartList.querySelectorAll("li:not(.deleted)");
-  items.forEach(function (item) {
-    var singleQuantity = Number(item.querySelector("select").value);
-    quantity += singleQuantity;
-    price    += singleQuantity * Number(item.querySelector(".price").textContent.replace("$", ""));
-    console.log("Hi Megha " + price);
+  cartList.querySelectorAll("li:not(.deleted)").forEach(function (item) {
+    var select = item.querySelector("select");
+    var priceEl = item.querySelector(".price");
+    if (!select || !priceEl) return;
+    var q = Number(select.value) || 0;
+    quantity += q;
+    price    += q * parsePrice(priceEl.textContent);
   });
 
   cartTotal.textContent = price.toFixed(2);
-  var countLis = cartCount.querySelectorAll("li");
-  countLis[0].textContent = quantity;
-  countLis[1].textContent = quantity + 1;
+  setCartCount(quantity, animate);
 }
 
-function updateCartCount(emptyCart, quantity) {
-  var countLis = cartCount.querySelectorAll("li");
+function setCartCount(total, animate) {
+  var lis = cartCount.querySelectorAll("li");
+  if (lis.length < 2) return;
 
-  if (typeof quantity === "undefined") {
-    var actual = Number(countLis[0].textContent) + 1;
-    var next   = actual + 1;
-
-    if (emptyCart) {
-      countLis[0].textContent = actual;
-      countLis[1].textContent = next;
-    } else {
-      cartCount.classList.add("update-count");
-
-      setTimeout(function () { countLis[0].textContent = actual; }, 150);
-      setTimeout(function () { cartCount.classList.remove("update-count"); }, 200);
-      setTimeout(function () { countLis[1].textContent = next; }, 230);
-    }
-  } else {
-    var actual = Number(countLis[0].textContent) + quantity;
-    var next   = actual + 1;
-    countLis[0].textContent = actual;
-    countLis[1].textContent = next;
+  if (!animate) {
+    lis[0].textContent = total;
+    lis[1].textContent = total + 1;
+    return;
   }
+
+  cartCount.classList.add("update-count");
+  setTimeout(function () { lis[0].textContent = total; }, 150);
+  setTimeout(function () { cartCount.classList.remove("update-count"); }, 200);
+  setTimeout(function () { lis[1].textContent = total + 1; }, 230);
 }
 
-function maintainLocalStorage() {
-  console.log("local storage is called");
-
-  var arr        = [];
-  var cartListEl = document.querySelector("#addedItems > ul");
-
-  var saveCartValues = cartListEl ? cartListEl.innerHTML : "";
-  var productLinks   = cartListEl
-    ? cartListEl.querySelectorAll("li:not(.deleted) .product-details > h3 > a")
-    : [];
-
-  productLinks.forEach(function (link) {
-    arr.push(link.textContent);
-  });
-
-  var cartTotalEl  = document.getElementById("checkout");
-  var cartTotalVal = cartTotalEl ? cartTotalEl.textContent : "";
-
-  localStorage.setItem("saveCartValues", saveCartValues);
-  localStorage.setItem("cartTotal", cartTotalVal);
-  localStorage.setItem("cartItemName", arr.join(","));
-
-  console.log(cartTotalVal);
-  console.log(saveCartValues);
+// Kept for compatibility with any page that calls them.
+function updateCartCount(emptyCart, quantity) {
+  var lis = cartCount.querySelectorAll("li");
+  var current = Number(lis[0].textContent) || 0;
+  setCartCount(current + (typeof quantity === "undefined" ? 1 : quantity), !emptyCart);
 }
 
 function updateCartTotal(price, bool) {
-  console.log("total cost in cart:", cartTotal.textContent);
-  console.log("price:", price);
-  var current = Number(cartTotal.textContent);
-  cartTotal.textContent = bool
-    ? (current + Number(price)).toFixed(2)
-    : (current - Number(price)).toFixed(2);
+  var current = Number(cartTotal.textContent) || 0;
+  cartTotal.textContent = (bool ? current + Number(price) : current - Number(price)).toFixed(2);
+}
+
+// Save the cart so it survives page changes (viewCart.html, Checkout.html).
+function maintainLocalStorage() {
+  var list  = document.querySelector("#addedItems > ul");
+  var html  = "";
+  var names = [];
+
+  if (list) {
+    // Work on a clone so removed items are not saved.
+    var clone = list.cloneNode(true);
+    clone.querySelectorAll("li.deleted").forEach(function (n) { n.remove(); });
+
+    // innerHTML does not keep the chosen quantity, so write it into the markup.
+    var liveSelects  = list.querySelectorAll("li:not(.deleted) select");
+    var cloneSelects = clone.querySelectorAll("select");
+    cloneSelects.forEach(function (sel, i) {
+      var value = liveSelects[i] ? liveSelects[i].value : sel.value;
+      Array.prototype.forEach.call(sel.options, function (opt) {
+        if (opt.value === value) opt.setAttribute("selected", "selected");
+        else opt.removeAttribute("selected");
+      });
+    });
+
+    html = clone.innerHTML;
+    clone.querySelectorAll(".product-details > h3 > a").forEach(function (a) {
+      names.push(a.textContent);
+    });
+  }
+
+  var totalEl = document.getElementById("checkout");
+  var total   = totalEl ? totalEl.textContent : "0";
+
+  try {
+    localStorage.setItem("saveCartValues", html);
+    localStorage.setItem("cartTotal", total);
+    localStorage.setItem("cartItemName", names.join(","));
+  } catch (e) { /* storage full or blocked */ }
 }
 
 // ─── Checkout Button ──────────────────────────────────────────────────────────
 
 ["#checkout", "#checkoutBtn"].forEach(function (selector) {
-  var el = document.querySelector(selector);
-  if (el) {
-    el.addEventListener("click", function () {
-      console.log("checkout btn clicked");
-      maintainLocalStorage();
-    });
-  }
+  on(document.querySelector(selector), "click", function () {
+    if (cartWrapper) maintainLocalStorage();
+  });
 });
