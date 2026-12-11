@@ -23,6 +23,15 @@ function escapeHTML(s) {
     .replace(/"/g, "&quot;");
 }
 
+// ─── Storage defaults ────────────────────────────────────────────────────────
+// Some pages call localStorage.getItem('cartItemName').split(',') on load,
+// which throws if the cart has never been used.
+try {
+  if (localStorage.getItem("cartItemName") === null) {
+    localStorage.setItem("cartItemName", "");
+  }
+} catch (e) { /* storage blocked */ }
+
 // ─── Cookie Utilities ────────────────────────────────────────────────────────
 
 function removeCookie(name) {
@@ -228,7 +237,7 @@ window.addEventListener("load", function () {
 
   // The page's inline script restores the saved cart on DOM ready. Once that is
   // done, recompute the count and total from the actual cart contents.
-  if (cartWrapper) quickUpdateCart(false);
+  if (cartReady) quickUpdateCart(false);
 });
 
 on(logoutBtn, "click", function () {
@@ -292,14 +301,21 @@ var cartWrapper = document.querySelector(".cd-cart-container");
 var productId   = 0;
 var cartBody, cartList, cartTotal, cartTrigger, cartCount, addToCartBtns, undo, undoTimeoutId;
 
+var cartReady = false; // true only on pages that have the full slide-in cart widget
+
 if (cartWrapper) {
   cartBody      = cartWrapper.querySelector(".body");
-  cartList      = cartBody.querySelector("ul");
+  cartList      = cartBody ? cartBody.querySelector("ul") : null;
   cartTotal     = cartWrapper.querySelector(".checkout span");
   cartTrigger   = cartWrapper.querySelector(".cd-cart-trigger");
-  cartCount     = cartTrigger.querySelector(".count");
+  cartCount     = cartTrigger ? cartTrigger.querySelector(".count") : null;
   addToCartBtns = document.querySelectorAll(".cd-add-to-cart");
   undo          = cartWrapper.querySelector(".undo"); // may be null (undo UI is optional)
+  // viewCart.html has a cart container but no trigger/count widget; skip it there.
+  cartReady = !!(cartList && cartTotal && cartTrigger && cartCount);
+}
+
+if (cartReady) {
 
   // Add product to cart
   addToCartBtns.forEach(function (btn) {
@@ -430,7 +446,15 @@ function trackCart(eventName, product, quantity) {
   if (typeof window.adlTrack !== "function") return;
   try {
     window.adlTrack(eventName, {
-      product: { name: product.title, price: product.price, quantity: quantity }
+      event_detail: product.title,
+      product: {
+        info: {
+          product_name: product.title,
+          product_price: product.price,
+          quantity: quantity,
+          currency: "USD"
+        }
+      }
     });
   } catch (e) { /* tracking must never break the cart */ }
 }
@@ -443,7 +467,7 @@ function addToCart(trigger) {
   addProduct(product);
   quickUpdateCart(true);
   maintainLocalStorage();
-  trackCart("addToCart", product, 1);
+  trackCart("add to cart", product, 1);
 }
 
 function addProduct(product) {
@@ -514,7 +538,7 @@ function removeProduct(product) {
     product.remove();
     quickUpdateCart(false);
     maintainLocalStorage();
-    trackCart("removeFromCart", { title: name.trim(), price: price }, qty);
+    trackCart("remove from cart", { title: name.trim(), price: price }, qty);
     return;
   }
 
@@ -536,7 +560,7 @@ function removeProduct(product) {
   }, 8000);
 
   maintainLocalStorage();
-  trackCart("removeFromCart", { title: name.trim(), price: price }, qty);
+  trackCart("remove from cart", { title: name.trim(), price: price }, qty);
 }
 
 // Recalculate cart total and item count from what is actually in the cart.
@@ -627,6 +651,6 @@ function maintainLocalStorage() {
 
 ["#checkout", "#checkoutBtn"].forEach(function (selector) {
   on(document.querySelector(selector), "click", function () {
-    if (cartWrapper) maintainLocalStorage();
+    if (cartReady) maintainLocalStorage();
   });
 });
