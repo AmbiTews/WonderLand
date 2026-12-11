@@ -193,20 +193,44 @@ var emailValidation;
 var validEmails = [];
 
 var loginBtn  = document.querySelector("#id01 .modalLogin");
+var loginForm = loginBtn ? loginBtn.closest("form") : null;
 var logoutBtn = document.querySelector("#navbarResponsive .logout");
 
-on(loginBtn, "click", function () {
-  emailValidation = ValidateEmail(document.getElementById("email").value);
-
-  if (emailValidation) {
-    // Store state first, then navigate
-    cookiecall();
-    loginStatus = "Logged In";
-    userType    = "Member";
-    localStorage.setItem("loginStatus", loginStatus);
-    localStorage.setItem("userType", userType);
-    window.location.href = "/WonderLand/index.html";
+function showLoginError(message) {
+  var input = document.getElementById("email");
+  if (!input) return;
+  var err = document.getElementById("loginError");
+  if (!err) {
+    err = document.createElement("p");
+    err.id = "loginError";
+    err.style.cssText = "color:#c0392b;font-size:14px;margin:8px 0 0;";
+    input.parentNode.insertBefore(err, input.nextSibling);
   }
+  err.textContent = message;
+}
+
+// Handle the login on the form's submit event. This covers clicking LOGIN and
+// pressing Enter, and respects the "required" check. The form is declared as
+// method="post", and GitHub Pages answers a POST with "405 Not Allowed", so the
+// default submit must always be cancelled.
+on(loginForm, "submit", function (event) {
+  event.preventDefault();
+
+  var email = (document.getElementById("email").value || "").trim().toLowerCase();
+
+  emailValidation = ValidateEmail(email);
+  if (!emailValidation) {
+    showLoginError("This email is not registered. Please try again.");
+    return;
+  }
+
+  // Store state first, then reload the home page so the nav shows "Logout".
+  cookiecall();
+  loginStatus = "Logged In";
+  userType    = "Member";
+  localStorage.setItem("loginStatus", loginStatus);
+  localStorage.setItem("userType", userType);
+  window.location.href = "index.html";
 });
 
 function ValidateEmail(inputText) {
@@ -214,7 +238,7 @@ function ValidateEmail(inputText) {
     "ambika.tewari@accenture.com",
     "demoofficialpoc@gmail.com"
   ];
-  return validEmails.indexOf(inputText) !== -1;
+  return validEmails.indexOf(String(inputText).trim().toLowerCase()) !== -1;
 }
 
 // ─── Window Load ─────────────────────────────────────────────────────────────
@@ -261,7 +285,7 @@ on(logoutBtn, "click", function () {
 // ─── Cookie Call ─────────────────────────────────────────────────────────────
 
 function cookiecall() {
-  var email = document.getElementById("email").value;
+  var email = (document.getElementById("email").value || "").trim().toLowerCase();
 
   var emailToCrmId = {
     "ankit.r.agarwal@accenture.com":    "112255",
