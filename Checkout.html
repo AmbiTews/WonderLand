@@ -324,7 +324,12 @@ var userCRMId;
 
 
 	
-	var intA=setInterval( function()
+	// Product pages show these titles, but allProducts (below) uses different reporting names.
+var PRODUCT_NAME_ALIASES = {
+  "Lumix Version-6 HD webcam": "Lumix-Version6 HD Pro-webcam",
+  "Super Sound Quality HBS-730 Headset": "Super Sound Quality HBS-730 Headset Wireless,Fitness Tracking,Black"
+};
+var intA=setInterval( function()
 	{
 				
 	loginStatus=localStorage.getItem('loginStatus');
@@ -333,7 +338,7 @@ var userCRMId;
 						 cartTotal = localStorage.getItem('cartTotal');
 						 savedHTML = localStorage.getItem('saveCartValues');
 						 console.log("Items listed is " +savedHTML);
-						 productName=localStorage.getItem('cartItemName').split(',');
+						 productName=(localStorage.getItem('cartItemName') || '').split(',');
 						 //categoryName=localStorage.getItem('categoryName');
 						 websiteCat="Checkout";
 						console.log("product and category  Name first is "+productName + "  " + categoryName);	
@@ -343,7 +348,8 @@ var firstPN=[];
 var finalProdArr=[];
 for (var i=0;i<len;i++)
 {
-firstPN.push(productName[i].replace(/ {2,}/g, ' ').trim());
+var _n = productName[i].replace(/ {2,}/g, ' ').trim();
+firstPN.push(PRODUCT_NAME_ALIASES[_n] || _n);
 console.log(firstPN);
 
 function gfg_Run() 
@@ -356,7 +362,10 @@ return pos;
 			
 }
 
-finalProdArr.push({"prodName":allProducts[gfg_Run()].productName, "prodId":allProducts[gfg_Run()].id,"prodBrand":allProducts[gfg_Run()].brand,"prodCtgry":allProducts[gfg_Run()].category,"prodPrice":allProducts[gfg_Run()].price});
+var _pos = gfg_Run();
+if (_pos > -1) { // unknown products must not throw, or the interval would never be cleared
+finalProdArr.push({"prodName":allProducts[_pos].productName, "prodId":allProducts[_pos].id,"prodBrand":allProducts[_pos].brand,"prodCtgry":allProducts[_pos].category,"prodPrice":allProducts[_pos].price});
+}
 					
 }
 console.log(finalProdArr);
