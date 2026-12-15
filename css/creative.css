@@ -223,8 +223,8 @@ header.masthead p {
 
 @media (min-width: 992px) {
   header.masthead {
-    height: 100vh;
-    min-height: 650px;
+    height: 70vh;
+    min-height: 455px;
     padding-top: 0;
     padding-bottom: 0;
   }
