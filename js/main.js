@@ -502,10 +502,44 @@ function addToCart(trigger) {
   if (!product.title) return;
 
   cartWrapper.classList.remove("empty");
-  addProduct(product);
+  var result = addProduct(product);
   quickUpdateCart(true);
   maintainLocalStorage();
-  trackCart("add to cart", product, 1);
+  if (result.added) trackAddToCart(product, result.totalInCart);
+}
+
+// Product ID / SKU: the page's digitalData.productData.id, else the page file name.
+function currentProductId() {
+  var pd = window.digitalData && window.digitalData.productData;
+  if (Array.isArray(pd)) pd = pd[0];
+  if (pd && pd.id) return String(pd.id);
+  return (window.location.pathname.split("/").pop() || "").replace(/\.html?$/i, "");
+}
+
+// Pushes the "add-to-cart" event to the Adobe Client Data Layer.
+//   quantity         -> how many were added by this click ("1")
+//   totalAddedToCart -> how many of this product are now in the cart
+function trackAddToCart(product, totalInCart) {
+  try {
+    var id = currentProductId();
+    var layer = (window.adobeDataLayer = window.adobeDataLayer || []);
+    layer.push({
+      event: "add-to-cart",
+      product: [
+        {
+          productInfo: {
+            finalPrice: null,
+            price: Number(product.price).toFixed(6),
+            productID: id,
+            sku: id,
+            specialPrice: null,
+            totalAddedToCart: totalInCart
+          },
+          quantity: "1"
+        }
+      ]
+    });
+  } catch (e) { /* tracking must never break the cart */ }
 }
 
 function addProduct(product) {
@@ -523,8 +557,12 @@ function addProduct(product) {
 
   if (existing) {
     var sel = existing.querySelector("select");
-    if (sel && Number(sel.value) < 9) sel.value = String(Number(sel.value) + 1);
-    return;
+    var added = false;
+    if (sel && Number(sel.value) < 9) {
+      sel.value = String(Number(sel.value) + 1);
+      added = true;
+    }
+    return { added: added, totalInCart: sel ? Number(sel.value) : 1 };
   }
 
   productId += 1;
@@ -560,6 +598,7 @@ function addProduct(product) {
     "</div>";
 
   cartList.insertBefore(li, cartList.firstChild);
+  return { added: true, totalInCart: 1 };
 }
 
 function removeProduct(product) {
