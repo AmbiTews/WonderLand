@@ -197,7 +197,7 @@ var loginForm = loginBtn ? loginBtn.closest("form") : null;
 var logoutBtn = document.querySelector("#navbarResponsive .logout");
 
 function showLoginError(message) {
-  var input = document.getElementById("email");
+  var input = document.getElementById("password") || document.getElementById("email");
   if (!input) return;
   var err = document.getElementById("loginError");
   if (!err) {
@@ -217,10 +217,17 @@ on(loginForm, "submit", function (event) {
   event.preventDefault();
 
   var email = (document.getElementById("email").value || "").trim().toLowerCase();
+  var passwordInput = document.getElementById("password"); // not present on every page
 
   emailValidation = ValidateEmail(email);
-  if (!emailValidation) {
-    showLoginError("This email is not registered. Please try again.");
+  var passwordOk = passwordInput ? ValidatePassword(passwordInput.value) : true;
+
+  if (!emailValidation || !passwordOk) {
+    // One message for both cases, so it does not reveal which email is registered.
+    showLoginError(passwordInput
+      ? "Invalid email or password. Please try again."
+      : "This email is not registered. Please try again.");
+    if (passwordInput) passwordInput.value = "";
     return;
   }
 
@@ -232,6 +239,13 @@ on(loginForm, "submit", function (event) {
   localStorage.setItem("userType", userType);
   window.location.href = "index.html";
 });
+
+// Demo-only check: this is a static site, so the password is visible in the page source.
+var VALID_PASSWORD = "123456";
+
+function ValidatePassword(inputText) {
+  return String(inputText) === VALID_PASSWORD;
+}
 
 function ValidateEmail(inputText) {
   validEmails = [
